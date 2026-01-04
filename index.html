@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحلیل هوشمند احساسات مشتری</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap');
+        body { font-family: 'Vazirmatn', sans-serif; }
+        .gradient-bg { background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen">
+
+    <div class="max-w-4xl mx-auto p-4 md:p-8">
+        <!-- Header -->
+        <header class="text-center mb-10">
+            <h1 class="text-3xl md:text-4xl font-bold text-indigo-400 mb-2">
+                <i class="fas fa-brain"></i> تحلیلگر هوشمند رضایت
+            </h1>
+            <p class="text-slate-400">لینک اختصاصی تست آنلاین پروژه تحلیل احساسات</p>
+        </header>
+
+        <div class="grid md:grid-cols-2 gap-8">
+            <!-- Camera Section -->
+            <div class="bg-black rounded-3xl overflow-hidden shadow-2xl border border-slate-700 aspect-video relative group">
+                <video id="webcam" autoplay playsinline class="w-full h-full object-cover hidden"></video>
+                <div id="placeholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-800 text-slate-500">
+                    <i class="fas fa-camera text-5xl mb-4"></i>
+                    <p>دوربین غیرفعال است</p>
+                </div>
+                <div id="loader" class="absolute inset-0 bg-black/60 backdrop-blur-sm hidden flex-col items-center justify-center z-20">
+                    <div class="animate-spin rounded-full h-12 w-12 border-4 border-indigo-500 border-t-transparent mb-4"></div>
+                    <p class="text-sm font-bold tracking-widest text-indigo-300">در حال پردازش هوشمند...</p>
+                </div>
+            </div>
+
+            <!-- Analysis Section -->
+            <div class="bg-slate-800/50 border border-slate-700 p-6 rounded-3xl flex flex-col justify-between">
+                <div>
+                    <h2 class="text-xl font-bold mb-6 flex items-center gap-2">
+                        <i class="fas fa-chart-line text-indigo-400"></i> خروجی زنده
+                    </h2>
+                    <div id="result-area" class="space-y-6 opacity-50">
+                        <div class="flex items-center gap-4">
+                            <div id="emotion-icon" class="text-5xl text-slate-600">
+                                <i class="fas fa-user-circle"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-500 uppercase font-bold tracking-widest">حس تشخیص داده شده</p>
+                                <h3 id="emotion-text" class="text-2xl font-black text-slate-400">---</h3>
+                            </div>
+                        </div>
+                        <div class="bg-indigo-500/10 border border-indigo-500/20 p-4 rounded-2xl">
+                            <p class="text-xs font-bold text-indigo-400 mb-2 underline">توصیه سیستم:</p>
+                            <p id="recommendation-text" class="text-sm text-slate-300 italic">منتظر شروع دوربین و تحلیل چهره...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="toggle-btn" class="mt-8 w-full py-4 bg-indigo-600 hover:bg-indigo-700 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-900/40">
+                    <i class="fas fa-play"></i> <span>شروع تحلیل زنده</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- History Footer -->
+        <div class="mt-12 bg-slate-800/30 border border-slate-700/50 p-6 rounded-3xl">
+            <h3 class="text-sm font-bold text-slate-400 mb-4 flex items-center gap-2">
+                <i class="fas fa-history"></i> آخرین وضعیت‌های ثبت شده
+            </h3>
+            <div id="history-logs" class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <!-- Logs will appear here -->
+            </div>
+        </div>
+    </div>
+
+    <canvas id="capture-canvas" class="hidden"></canvas>
+
+    <script>
+        const apiKey = ""; // API Key provided by environment
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('capture-canvas');
+        const toggleBtn = document.getElementById('toggle-btn');
+        const loader = document.getElementById('loader');
+        const resultArea = document.getElementById('result-area');
+        const emotionText = document.getElementById('emotion-text');
+        const emotionIcon = document.getElementById('emotion-icon');
+        const recText = document.getElementById('recommendation-text');
+        const historyLogs = document.getElementById('history-logs');
+        const placeholder = document.getElementById('placeholder');
+
+        let isStreaming = false;
+        let intervalId = null;
+
+        toggleBtn.addEventListener('click', async () => {
+            if (isStreaming) {
+                stopStream();
+            } else {
+                startStream();
+            }
+        });
+
+        async function startStream() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+                video.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                isStreaming = true;
+                toggleBtn.innerHTML = '<i class="fas fa-stop"></i> توقف تحلیل';
+                toggleBtn.classList.replace('bg-indigo-600', 'bg-red-600');
+                resultArea.classList.remove('opacity-50');
+                
+                intervalId = setInterval(analyzeFrame, 6000);
+                analyzeFrame();
+            } catch (err) {
+                alert("خطا در دسترسی به دوربین!");
+            }
+        }
+
+        function stopStream() {
+            const tracks = video.srcObject.getTracks();
+            tracks.forEach(track => track.stop());
+            video.classList.add('hidden');
+            placeholder.classList.remove('hidden');
+            isStreaming = false;
+            toggleBtn.innerHTML = '<i class="fas fa-play"></i> شروع تحلیل زنده';
+            toggleBtn.classList.replace('bg-red-600', 'bg-indigo-600');
+            resultArea.classList.add('opacity-50');
+            clearInterval(intervalId);
+        }
+
+        async function analyzeFrame() {
+            if (!isStreaming) return;
+            loader.classList.remove('hidden');
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0);
+            const base64Image = canvas.toDataURL('image/jpeg').split(',')[1];
+
+            const prompt = "Analyze facial expression. Return JSON: {emotion: string, score: number, recommendation: string in Persian}";
+            
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: base64Image } }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+
+                const data = await response.json();
+                const analysis = JSON.parse(data.candidates[0].content.parts[0].text);
+                updateUI(analysis);
+            } catch (err) {
+                console.error("API Error", err);
+            } finally {
+                loader.classList.add('hidden');
+            }
+        }
+
+        function updateUI(data) {
+            emotionText.innerText = data.emotion;
+            recText.innerText = data.recommendation;
+            
+            let icon = 'fa-smile';
+            if(data.emotion.toLowerCase().includes('happy')) icon = 'fa-laugh-beam text-emerald-400';
+            else if(data.emotion.toLowerCase().includes('sad')) icon = 'fa-sad-tear text-red-400';
+            else if(data.emotion.toLowerCase().includes('neutral')) icon = 'fa-meh text-amber-400';
+            
+            emotionIcon.innerHTML = `<i class="fas ${icon}"></i>`;
+
+            // Add to history
+            const log = document.createElement('div');
+            log.className = "bg-slate-900/50 p-2 rounded-lg text-[10px] border border-slate-700 text-center animate-pulse";
+            log.innerHTML = `<span class="block text-indigo-400">${new Date().toLocaleTimeString('fa-IR')}</span>${data.emotion}`;
+            historyLogs.prepend(log);
+            if(historyLogs.children.length > 5) historyLogs.lastChild.remove();
+        }
+    </script>
+</body>
+</html>
